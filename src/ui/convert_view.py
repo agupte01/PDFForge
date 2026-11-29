@@ -5,7 +5,6 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTabWidget,
     QComboBox, QSpinBox, QLineEdit, QMessageBox
 )
-from PyQt6.QtCore import Qt
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.file_list import DraggableFileList
@@ -14,7 +13,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_convert import ConvertInput, convert_pdf
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_directory, get_save_pdf_path, auto_name_output, set_auto_output
+from utils.file_handler import get_save_directory, get_save_pdf_path, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager

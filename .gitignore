@@ -219,3 +219,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local tool settings
+.claude/settings.local.json
+.Rhistory

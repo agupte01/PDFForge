@@ -4,7 +4,6 @@ from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 )
-from PyQt6.QtCore import Qt
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.file_list import DraggableFileList

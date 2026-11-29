@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdfforge"
+dynamic = ["version"]
+description = "Offline desktop PDF toolkit: merge, split, compress, OCR, watermark, security, page editing and more."
+readme = "README.md"
+license-files = ["LICENSE"]   # custom licence, no SPDX identifier
+requires-python = ">=3.9"
+# Lower bounds are the oldest versions the test suite has been run against.
+dependencies = [
+    "PyQt6>=6.6",
+    "pypdf>=5.0",
+    "cryptography>=3.1",   # needed by pypdf to open AES-encrypted PDFs
+    "pikepdf>=9.0",
+    "Pillow>=10.0",
+    "pdf2image>=1.17",     # needs the poppler binaries (pdftoppm)
+    "reportlab>=4.0",
+]
+
+[project.optional-dependencies]
+ocr = ["pytesseract>=0.3.10"]   # needs the tesseract binary + language packs
+dev = ["pytest>=8.0", "pytest-qt>=4.4", "ruff>=0.6", "pytesseract>=0.3.10"]
+
+[project.gui-scripts]
+pdfforge = "main:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["core*", "ui*", "utils*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "utils.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]
+pythonpath = ["src"]
+addopts = "-p no:cacheprovider"
+qt_api = "pyqt6"
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+src = ["src"]
+extend-exclude = ["src/generate_report.js"]
+
+[tool.ruff.lint]
+# Pyflakes (real bugs: undefined names, unused imports/variables) and
+# syntax-level pycodestyle errors. Style rules can be tightened later.
+select = ["F", "E9", "E7", "W6"]

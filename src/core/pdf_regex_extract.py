@@ -29,7 +29,7 @@ from typing import Callable
 from pypdf import PdfReader
 
 from . import OperationResult
-from utils.exceptions import RegexExtractError, PDFReadError
+from utils.exceptions import PDFReadError
 from utils.validators import validate_pdf_file
 
 # Each key is shown as-is in the UI checkbox list.

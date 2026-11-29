@@ -5,7 +5,6 @@ from PyQt6.QtWidgets import (
     QScrollArea, QWidget, QVBoxLayout, QLabel, QFrame, QHBoxLayout
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
 
 from utils.file_handler import get_file_size_str
 

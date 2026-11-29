@@ -16,9 +16,9 @@ modifying the original in place, which is the safer default for any destructive
 operation.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 
 import pikepdf
 from pypdf import PdfReader
@@ -210,12 +210,17 @@ def clean_metadata(inputs: CleanMetadataInput, progress_cb: Callable) -> Operati
 
             # Also clean the legacy docinfo dict — XMP and docinfo are separate
             # and both may contain the same field.
-            if "/Title"    in pdf.docinfo and inputs.clear_title:    del pdf.docinfo["/Title"]
-            if "/Author"   in pdf.docinfo and inputs.clear_author:   del pdf.docinfo["/Author"]
-            if "/Subject"  in pdf.docinfo and inputs.clear_subject:  del pdf.docinfo["/Subject"]
-            if "/Keywords" in pdf.docinfo and inputs.clear_keywords: del pdf.docinfo["/Keywords"]
-            if "/Creator"  in pdf.docinfo and inputs.clear_creator:  del pdf.docinfo["/Creator"]
-            if "/Producer" in pdf.docinfo and inputs.clear_producer: del pdf.docinfo["/Producer"]
+            docinfo_flags = {
+                "/Title": inputs.clear_title,
+                "/Author": inputs.clear_author,
+                "/Subject": inputs.clear_subject,
+                "/Keywords": inputs.clear_keywords,
+                "/Creator": inputs.clear_creator,
+                "/Producer": inputs.clear_producer,
+            }
+            for key, should_clear in docinfo_flags.items():
+                if should_clear and key in pdf.docinfo:
+                    del pdf.docinfo[key]
             if inputs.clear_dates:
                 for k in ("/CreationDate", "/ModDate"):
                     if k in pdf.docinfo:

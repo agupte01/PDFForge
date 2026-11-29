@@ -1,7 +1,9 @@
-PyQt6>=6.6.0
-pypdf>=4.0.0
-pikepdf>=8.0.0
-Pillow>=10.0.0
-pdf2image>=1.17.0
-reportlab>=4.0.0
+# Runtime dependencies (mirrors [project.dependencies] in pyproject.toml).
+PyQt6>=6.6
+pypdf>=5.0
+cryptography>=3.1
+pikepdf>=9.0
+Pillow>=10.0
+pdf2image>=1.17
+reportlab>=4.0
 pytesseract>=0.3.10

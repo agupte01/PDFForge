@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Callable
 
 import pikepdf
-from PIL import Image
 
 from . import OperationResult
 from utils.exceptions import CompressError, PDFForgeError
@@ -114,7 +113,7 @@ def _recompress_images(pdf: pikepdf.Pdf, quality: int, progress_cb: Callable) ->
     total_pages = len(pdf.pages) or 1
     for page_num, page in enumerate(pdf.pages):
         try:
-            images = page.images
+            images = _page_images(page)
             names = list(images.keys())
         except Exception:
             names = []
@@ -132,6 +131,15 @@ def _recompress_images(pdf: pikepdf.Pdf, quality: int, progress_cb: Callable) ->
                 pass
         pct = 20 + int((page_num + 1) / total_pages * 60)
         progress_cb(pct, f"Page {page_num + 1}/{total_pages}")
+
+
+def _page_images(page):
+    """Images on a page, including ones nested in form XObjects when supported.
+
+    pikepdf >= 10 provides get_images() and deprecates the `images` property.
+    """
+    getter = getattr(page, "get_images", None)
+    return getter() if getter is not None else page.images
 
 
 def _recompress_one(raw: pikepdf.Object, quality: int) -> None:

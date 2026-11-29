@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox,
     QLineEdit, QPlainTextEdit, QMessageBox, QFrame, QScrollArea
 )
-from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal
+from PyQt6.QtCore import Qt
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.styled_button import AccentButton, GhostButton
@@ -19,16 +19,10 @@ from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
 
 
-class PreviewWorker(QObject):
-    done = pyqtSignal(str, bool)
-
-    def __init__(self, path: Path):
-        super().__init__()
-        self._path = path
-
-    def run(self):
-        text, has_text = extract_text_preview(self._path)
-        self.done.emit(text, has_text)
+def _preview_job(path: Path, progress_cb) -> tuple:
+    """Background job for the quick preview; returns (path, text, has_text)."""
+    text, has_text = extract_text_preview(path)
+    return path, text, has_text
 
 
 class TextExtractView(QWidget):
@@ -38,7 +32,9 @@ class TextExtractView(QWidget):
         self._settings = settings_panel
         self._worker_mgr = WorkerManager(overlay)
         self._current_file: Optional[Path] = None
-        self._preview_thread: Optional[QThread] = None
+        # Separate manager (no overlay) so the preview never blocks the UI and
+        # shares the safe thread lifecycle used by every other operation.
+        self._preview_mgr = WorkerManager()
         self._setup_ui()
 
     def _setup_ui(self):
@@ -177,17 +173,16 @@ class TextExtractView(QWidget):
         if not self._current_file:
             return
         self._preview.setPlainText("Extracting preview…")
-        # Run in background thread
-        worker = PreviewWorker(self._current_file)
-        thread = QThread()
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.done.connect(self._on_preview_done)
-        worker.done.connect(thread.quit)
-        worker.done.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
-        self._preview_thread = thread
-        thread.start()
+        if self._preview_mgr.is_running():
+            return  # _on_preview_result re-runs it for the newest file
+        self._preview_mgr.start(_preview_job, self._current_file, on_finished=self._on_preview_result)
+
+    def _on_preview_result(self, result):
+        path, text, has_text = result
+        if path != self._current_file:
+            self._run_preview()  # a different file was dropped while this ran
+            return
+        self._on_preview_done(text, has_text)
 
     def _on_preview_done(self, text: str, has_text: bool):
         self._preview.setPlainText(text if text.strip() else "(No selectable text found)")

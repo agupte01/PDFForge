@@ -22,7 +22,7 @@ which is useful when this PDF is one section of a larger document.
 import io
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Callable
 
 from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import HexColor

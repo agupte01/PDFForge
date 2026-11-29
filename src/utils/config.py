@@ -18,7 +18,6 @@ it at the front. This gives the sidebar a stable, predictable list.
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass

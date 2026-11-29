@@ -24,7 +24,6 @@ signal connections work correctly without any manual cross-thread dispatch.
 """
 
 import logging
-import traceback
 from typing import Callable, Optional
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
@@ -64,10 +63,17 @@ class PDFWorker(QObject):
         before the error signal is emitted, since they represent unexpected
         bugs rather than anticipated user errors.
         """
+        name = getattr(self._func, "__name__", repr(self._func))
+        logger.info("Operation %s started", name)
         try:
             result = self._func(self._inputs, self._emit_progress)
+            logger.info("Operation %s finished", name)
             self.finished.emit(result)
+        except OperationCancelled as e:
+            logger.info("Operation %s cancelled", name)
+            self.error.emit(str(e))
         except PDFForgeError as e:
+            logger.warning("Operation %s failed: %s", name, e)
             self.error.emit(str(e))
         except Exception as e:
             logger.exception("Unexpected error in worker")

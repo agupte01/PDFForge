@@ -19,6 +19,7 @@ from reportlab.pdfgen import canvas
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils.exceptions import OperationCancelled, FileValidationError  # noqa: E402
+from core.pdf_compress import _page_images  # noqa: E402
 
 
 def noop(pct, msg):
@@ -55,7 +56,7 @@ def test_compress_actually_recompresses_images(sample_pdf, tmp_path):
     out = tmp_path / "c.pdf"
     compress_pdf(CompressInput(sample_pdf, out, level=1), noop)
     with pikepdf.open(out) as pdf:
-        img = next(iter(pdf.pages[0].images.values()))
+        img = next(iter(_page_images(pdf.pages[0]).values()))
         assert img.get("/Filter") == pikepdf.Name.DCTDecode
     assert out.stat().st_size < sample_pdf.stat().st_size * 0.6
     assert len(PdfReader(str(out)).pages) == 3
@@ -66,7 +67,7 @@ def test_compress_lossless_keeps_images(sample_pdf, tmp_path):
     out = tmp_path / "c5.pdf"
     compress_pdf(CompressInput(sample_pdf, out, level=5), noop)
     with pikepdf.open(out) as pdf:
-        img = next(iter(pdf.pages[0].images.values()))
+        img = next(iter(_page_images(pdf.pages[0]).values()))
         assert img.get("/Filter") != pikepdf.Name.DCTDecode
 
 
@@ -275,3 +276,91 @@ def test_batch_same_stem_outputs_do_not_collide(sample_pdf, tmp_path):
     r = run_batch(BatchInput(tasks), noop)
     outs = {res.output_path for res in r.extra["task_results"]}
     assert len(outs) == 2
+
+
+# ── Convert ────────────────────────────────────────────────────────────
+
+needs_poppler = pytest.mark.skipif(
+    __import__("shutil").which("pdftoppm") is None, reason="poppler (pdftoppm) not installed"
+)
+
+
+@needs_poppler
+def test_pdf_to_images(sample_pdf, tmp_path):
+    from core.pdf_convert import convert_pdf, ConvertInput
+    out_dir = tmp_path / "imgs"
+    out_dir.mkdir()
+    r = convert_pdf(ConvertInput("pdf_to_images", file=sample_pdf, output_dir=out_dir, format="JPEG", dpi=40), noop)
+    assert [p.name for p in r.output_paths] == [f"sample_page_000{i}.jpg" for i in (1, 2, 3)]
+    assert Image.open(r.output_paths[0]).format == "JPEG"
+
+
+@pytest.mark.parametrize("page_size", ["A4", "Letter", "Auto"])
+def test_images_to_pdf(tmp_path, page_size):
+    from core.pdf_convert import convert_pdf, ConvertInput
+    wide, tall = tmp_path / "wide.png", tmp_path / "tall.jpg"
+    Image.new("RGB", (400, 200), "red").save(wide)
+    Image.new("RGB", (200, 400), "blue").save(tall)
+    out = tmp_path / "imgs.pdf"
+    r = convert_pdf(ConvertInput("images_to_pdf", files=[wide, tall], output=out, page_size=page_size), noop)
+    pages = PdfReader(str(out)).pages
+    assert r.pages_count == 2 and len(pages) == 2
+    if page_size == "Auto":
+        assert float(pages[0].mediabox.width) == pytest.approx(300)   # 400 px at 96 DPI
+
+
+def test_images_to_pdf_rejects_non_images(tmp_path):
+    from core.pdf_convert import convert_pdf, ConvertInput
+    bad = tmp_path / "notes.txt"
+    bad.write_text("hi")
+    with pytest.raises(FileValidationError):
+        convert_pdf(ConvertInput("images_to_pdf", files=[bad], output=tmp_path / "o.pdf"), noop)
+
+
+# ── Text extraction ────────────────────────────────────────────────────
+
+def test_extract_text_with_headers(sample_pdf, tmp_path):
+    from core.pdf_text_extract import extract_text, TextExtractionInput
+    out = tmp_path / "t.txt"
+    r = extract_text(TextExtractionInput(sample_pdf, out), noop)
+    text = out.read_text(encoding="utf-8")
+    assert "--- Page 2 ---" in text and "bob@example.com" in text
+    assert r.extra["has_text"] and not r.extra["is_scanned"]
+
+
+def test_extract_text_flags_scanned_pdf(tmp_path):
+    from core.pdf_text_extract import extract_text, TextExtractionInput, extract_text_preview
+    img = tmp_path / "scan.png"
+    Image.new("RGB", (300, 300), "white").save(img)
+    pdf = tmp_path / "scan.pdf"
+    c = canvas.Canvas(str(pdf))
+    c.drawImage(str(img), 0, 0, 300, 300)
+    c.save()
+    r = extract_text(TextExtractionInput(pdf, tmp_path / "s.txt"), noop)
+    assert r.extra["is_scanned"]
+    assert extract_text_preview(pdf) == ("--- Page 1 ---\n", False)
+
+
+# ── OCR ────────────────────────────────────────────────────────────────
+
+def _tesseract_ready() -> bool:
+    try:
+        import pytesseract
+        return "eng" in pytesseract.get_languages()
+    except Exception:
+        return False
+
+
+@needs_poppler
+@pytest.mark.skipif(not _tesseract_ready(), reason="tesseract with 'eng' not installed")
+def test_ocr_reads_rendered_text(tmp_path):
+    from core.pdf_ocr import run_ocr, OCRInput
+    pdf = tmp_path / "ocr.pdf"
+    c = canvas.Canvas(str(pdf))
+    c.setFont("Helvetica-Bold", 36)
+    c.drawString(72, 700, "HELLO PDFFORGE")
+    c.save()
+    out = tmp_path / "ocr.txt"
+    r = run_ocr(OCRInput(pdf, out, dpi=150), noop)
+    assert "HELLO" in out.read_text(encoding="utf-8").upper()
+    assert r.pages_count == 1

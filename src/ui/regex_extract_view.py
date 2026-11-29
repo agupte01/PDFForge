@@ -1,11 +1,10 @@
-import json
 from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
-    QFrame, QScrollArea, QAbstractItemView, QMenu
+    QFrame, QAbstractItemView, QMenu
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction

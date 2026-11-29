@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QProgressBar, QHBoxLayout
+    QWidget, QVBoxLayout, QLabel, QProgressBar
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QEvent, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import pyqtSignal, Qt, QEvent
 from PyQt6.QtGui import QPainter, QColor
 
 from .styled_button import GhostButton

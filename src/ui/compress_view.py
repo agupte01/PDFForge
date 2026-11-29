@@ -75,10 +75,10 @@ class CompressView(QWidget):
         # Tick labels
         tick_row = QHBoxLayout()
         for lbl in ["Smallest", "", "Balanced", "", "Best Quality"]:
-            l = QLabel(lbl)
-            l.setStyleSheet("color: #475569; font-size: 10px;")
-            l.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            tick_row.addWidget(l, 1)
+            tick = QLabel(lbl)
+            tick.setStyleSheet("color: #475569; font-size: 10px;")
+            tick.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            tick_row.addWidget(tick, 1)
         slider_layout.addLayout(tick_row)
 
         layout.addWidget(slider_card)
@@ -177,7 +177,7 @@ class CompressView(QWidget):
         # Rough estimates based on level
         ratios = {1: 0.3, 2: 0.5, 3: 0.65, 4: 0.80, 5: 0.95}
         estimated = int(original * ratios[level])
-        self._after_lbl.setText(get_file_size_str(Path("/dev/null").__class__(b"\x00" * estimated) if False else self._make_fake(estimated)))
+        self._after_lbl.setText(self._make_fake(estimated))
 
     def _make_fake(self, size: int) -> str:
         for unit in ("B", "KB", "MB", "GB"):

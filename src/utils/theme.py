@@ -611,7 +611,6 @@ def apply_theme(app, dark: bool = True) -> None:
     global _current_dark
     _current_dark = dark
     from PyQt6.QtGui import QPalette, QColor
-    from PyQt6.QtCore import Qt
 
     c = DARK_COLORS if dark else LIGHT_COLORS
     palette = QPalette()

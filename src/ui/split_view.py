@@ -3,9 +3,8 @@ from typing import Optional
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
-    QTabWidget, QSpinBox, QMessageBox, QSizePolicy
+    QTabWidget, QSpinBox, QMessageBox
 )
-from PyQt6.QtCore import Qt
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.styled_button import AccentButton, GhostButton

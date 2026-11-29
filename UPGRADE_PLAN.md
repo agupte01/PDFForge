@@ -39,16 +39,25 @@ Each fix is covered by a regression test in `tests/`. 11 of the core tests fail 
 
 Priorities: **P0** = do before any new features · **P1** = next release · **P2** = later.
 
-### Phase 0 — Foundations (P0, ~1 week)
+### Phase 0 — Foundations (P0) — ✅ done except item 1b
 
-The repo has no `.gitignore`, no `requirements.txt` until this branch, and the `venv` mentioned in older notes no longer exists. A second, untracked working copy (`~/SFU/PDFForge`) also exists alongside this repo. Fix these first.
+1. ✅ Extended the existing `.gitignore` (`.claude/settings.local.json`, `.Rhistory`) and stopped tracking the personal Claude settings file.
+   1b. ⏳ **Your decision:** retire the untracked duplicate copy at `~/SFU/PDFForge` (it still holds the docs `TECHNICAL_REPORT.md`, `COMPACT_README.md` and the `.docx`). Move what you want to keep into this repo, then delete it.
+2. ✅ Added `pyproject.toml`: tested minimum versions, a `pdfforge` launcher, `[ocr]` and `[dev]` extras, and pytest and ruff settings. The version now comes from one place, `utils.__version__` (1.1.0). `requirements*.txt` mirror it.
+3. ✅ A Python 3.12 venv installs and launches cleanly. The README documents poppler and tesseract.
+4. ✅ `.github/workflows/ci.yml` runs ruff, then pytest on Ubuntu (Python 3.9 and 3.12) and macOS (3.12), installing poppler and tesseract on each.
+5. ✅ A rotating log file (`utils/logging_setup.py`) in the platform's log folder, plus start/finish/failure lines for every operation.
+6. ✅ Tests went from 23 to 46. New: convert in both directions, text extraction including scanned detection, real OCR, and an end-to-end test for every view. A `conftest.py` sends QSettings to a temp file so tests never touch real preferences.
 
-1. Add a `.gitignore` (venv, `__pycache__`, `.DS_Store`, `.Rhistory`), and retire the duplicate untracked copy so there's one source of truth.
-2. Add `pyproject.toml`: pin minimum versions that are actually tested (pypdf ≥ 5, pikepdf ≥ 9, PyQt6 ≥ 6.6), use one version string (now hard-coded in `main.py`), and add a `pdfforge` entry point.
-3. Re-create the venv. Document the system dependencies: poppler and tesseract with language packs.
-4. Add CI with GitHub Actions on macOS and Ubuntu: `ruff`, then `pytest` with `QT_QPA_PLATFORM=offscreen`.
-5. Write logs to a file (`~/Library/Logs/PDFForge/pdfforge.log`) so users can attach them to bug reports.
-6. Extend the tests to cover convert, OCR (skip if tesseract is missing), text extraction, and every view's run path.
+**Bugs found while doing Phase 0** (fixed):
+
+| Bug | Impact |
+|---|---|
+| `cryptography` missing from dependencies; pypdf needs it for AES | On a clean install, every pypdf-based tool failed on AES-encrypted PDFs |
+| Compress view passed a string to `get_file_size_str` when estimating size | **The Compress tool crashed on every file drop and its button never enabled.** The tool could not be used from the UI. |
+| Text Extract preview worker had no Python reference, and its thread was replaced while running | The preview never appeared; dropping a second file could abort the app |
+| pikepdf 10 deprecates `Page.images` | Will break compression on a future pikepdf; now uses `get_images()` (also finds images nested in form XObjects) |
+| 50 lint findings (42 unused imports, one-line `if`s, an ambiguous `l`) | Cleaned up; `ruff check` passes |
 
 ### Phase 1 — Correctness and robustness (P0/P1, ~2 weeks)
 
@@ -112,4 +121,4 @@ Known issues that remain after this pass:
 
 ### Suggested order
 
-Phase 0 → Phase 1 P0 items → Phase 5 (a shippable 1.1) → Phase 2 → Phase 1 P1 → Phase 4 → Phase 3.
+~~Phase 0~~ → Phase 1 P0 items → Phase 5 (a shippable 1.1) → Phase 2 → Phase 1 P1 → Phase 4 → Phase 3.

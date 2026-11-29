@@ -43,7 +43,7 @@ def test_worker_cancel_reports_cancellation(qtbot):
     from utils.worker import WorkerManager
     mgr = WorkerManager()
     errors = []
-    worker = mgr.start(_slow, 1, on_error=errors.append)
+    mgr.start(_slow, 1, on_error=errors.append)
     mgr.cancel()
     qtbot.waitUntil(lambda: bool(errors), timeout=5000)
     assert "cancel" in errors[0].lower()

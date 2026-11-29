@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import (
     QWidget, QPushButton, QVBoxLayout, QLabel, QFrame,
     QScrollArea, QSizePolicy, QToolButton
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QSize
+from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtGui import QFont
 
 TOOLS_CORE = [

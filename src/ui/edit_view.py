@@ -4,14 +4,13 @@ from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QMessageBox, QLineEdit
 )
-from PyQt6.QtCore import Qt
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.page_thumbnail import ThumbnailGrid
 from .widgets.styled_button import AccentButton, GhostButton, IconButton
 from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
-from core.pdf_edit import EditInput, ReorderOp, RotateOp, DeleteOp, apply_edits
+from core.pdf_edit import EditInput, ReorderOp, RotateOp, apply_edits
 from utils.worker import WorkerManager
 from utils.file_handler import get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file

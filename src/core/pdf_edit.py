@@ -19,7 +19,7 @@ operations and the last one of each type wins in cases of conflict.
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Union
+from typing import Callable
 
 from pypdf import PdfReader, PdfWriter
 

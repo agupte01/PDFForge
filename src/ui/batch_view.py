@@ -1,18 +1,16 @@
 from pathlib import Path
-from typing import Optional
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QSpinBox, QSlider, QLineEdit, QListWidget, QListWidgetItem,
-    QProgressBar, QMessageBox, QFrame, QSplitter, QStackedWidget,
-    QCheckBox, QSizePolicy, QScrollArea
+    QProgressBar, QMessageBox, QFrame, QSplitter, QStackedWidget
 )
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QColor
 
 from .widgets.drop_zone import FileDropZone
 from .widgets.file_list import DraggableFileList
-from .widgets.styled_button import AccentButton, GhostButton, DangerButton
+from .widgets.styled_button import AccentButton, GhostButton
 from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_batch import (

@@ -19,7 +19,6 @@ which is handy when preserving the original image dimensions matters more than
 having a standard paper size.
 """
 
-import io
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Optional

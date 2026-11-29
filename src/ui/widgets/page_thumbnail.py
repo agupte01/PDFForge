@@ -3,10 +3,10 @@ from typing import Optional
 
 from PyQt6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QScrollArea, QGridLayout,
-    QSizePolicy, QFrame, QApplication
+    QApplication
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QSize, QObject, QThread, QMimeData, QPoint
-from PyQt6.QtGui import QPixmap, QImage, QFont, QDrag, QMouseEvent, QPainter, QColor, QTransform
+from PyQt6.QtCore import pyqtSignal, Qt, QObject, QThread
+from PyQt6.QtGui import QPixmap, QImage, QFont, QMouseEvent, QTransform
 
 THUMB_W = 110
 THUMB_H = 140

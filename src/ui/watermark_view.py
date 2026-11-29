@@ -4,7 +4,7 @@ from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTabWidget,
     QLineEdit, QFontComboBox, QSpinBox, QSlider, QButtonGroup,
-    QRadioButton, QGridLayout, QGroupBox, QColorDialog, QMessageBox,
+    QRadioButton, QGridLayout, QColorDialog, QMessageBox,
     QScrollArea, QSizePolicy, QFrame
 )
 from PyQt6.QtCore import Qt

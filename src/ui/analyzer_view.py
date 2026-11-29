@@ -3,8 +3,7 @@ from typing import Optional
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox,
-    QLineEdit, QMessageBox, QFrame, QScrollArea, QSizePolicy,
-    QGridLayout
+    QLineEdit, QMessageBox, QFrame, QScrollArea, QGridLayout
 )
 from PyQt6.QtCore import Qt
 
@@ -17,7 +16,7 @@ from core.pdf_analyzer import (
     analyze_pdf, clean_metadata
 )
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output, get_file_size_str, set_auto_output
+from utils.file_handler import get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
