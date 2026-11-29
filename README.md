@@ -49,7 +49,7 @@ You can also run it without installing: `cd src && python3 main.py` (after `pip 
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 ```
 
-The tests run headless. They create their own PDFs and use a temporary settings file, so they never touch your real preferences. The OCR and conversion tests are skipped if tesseract or poppler isn't installed. CI (`.github/workflows/ci.yml`) runs lint plus the tests on Ubuntu (Python 3.9 and 3.12) and macOS (Python 3.12).
+The tests run headless. They create their own PDFs and use a temporary settings file, so they never touch your real preferences. The OCR and conversion tests are skipped if tesseract or poppler isn't installed.
 
 ## Project layout
 

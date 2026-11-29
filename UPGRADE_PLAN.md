@@ -45,7 +45,7 @@ Priorities: **P0** = do before any new features · **P1** = next release · **P2
    1b. ⏳ **Your decision:** retire the untracked duplicate copy at `~/SFU/PDFForge` (it still holds the docs `TECHNICAL_REPORT.md`, `COMPACT_README.md` and the `.docx`). Move what you want to keep into this repo, then delete it.
 2. ✅ Added `pyproject.toml`: tested minimum versions, a `pdfforge` launcher, `[ocr]` and `[dev]` extras, and pytest and ruff settings. The version now comes from one place, `utils.__version__` (1.1.0). `requirements*.txt` mirror it.
 3. ✅ A Python 3.12 venv installs and launches cleanly. The README documents poppler and tesseract.
-4. ✅ `.github/workflows/ci.yml` runs ruff, then pytest on Ubuntu (Python 3.9 and 3.12) and macOS (3.12), installing poppler and tesseract on each.
+4. ✖ CI removed at your request. Run lint and tests locally (see README).
 5. ✅ A rotating log file (`utils/logging_setup.py`) in the platform's log folder, plus start/finish/failure lines for every operation.
 6. ✅ Tests went from 23 to 46. New: convert in both directions, text extraction including scanned detection, real OCR, and an end-to-end test for every view. A `conftest.py` sends QSettings to a temp file so tests never touch real preferences.
 
