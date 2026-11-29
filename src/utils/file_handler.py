@@ -86,6 +86,20 @@ def auto_name_output(input_path: Path, suffix: str) -> Path:
     return input_path.parent / f"{stem}_{suffix}{input_path.suffix}"
 
 
+def set_auto_output(field, suggested) -> None:
+    """Fill an output-path QLineEdit with a suggestion for the newly loaded file.
+
+    The field is overwritten only if it is empty or still holds the previous
+    automatic suggestion — a path the user typed or browsed to is kept. This
+    prevents the output of file B silently being named after file A.
+    """
+    suggested = str(suggested)
+    current = field.text().strip()
+    if not current or current == field.property("auto_output"):
+        field.setText(suggested)
+    field.setProperty("auto_output", suggested)
+
+
 def get_open_pdf_paths(parent=None, multiple: bool = False) -> list[Path]:
     """Show a file open dialog filtered to PDF files.
 

@@ -172,6 +172,8 @@ class MainWindow(QMainWindow):
         idx = VIEW_KEYS.index(key)
         self._stack.setCurrentIndex(idx)
         self._sidebar.set_active(key)
+        if hasattr(self, "_sidebar"):
+            self._refresh_recent()  # pick up files opened in other views
 
     def _open_recent_file(self, path):
         """Forward a recent-file click to the currently visible view.
@@ -193,6 +195,9 @@ class MainWindow(QMainWindow):
         """Switch between dark and light mode and persist the choice."""
         self._dark_mode = not self._dark_mode
         theme_mod.apply_theme(QApplication.instance(), self._dark_mode)
+        # Reload first: views add recent files during the session, and saving
+        # the startup snapshot would erase them.
+        self._config = ConfigManager.load()
         self._config.theme = "dark" if self._dark_mode else "light"
         ConfigManager.save(self._config)
 
@@ -219,7 +224,30 @@ class MainWindow(QMainWindow):
             )
 
     def closeEvent(self, event):
-        """Save window geometry before closing so it can be restored next launch."""
+        """Save window geometry before closing so it can be restored next launch.
+
+        If an operation is still running, confirm with the user, then cancel it
+        and wait for its thread: exiting with a live QThread aborts the process
+        and can leave a half-written output file.
+        """
+        running = [
+            v._worker_mgr for v in self._views.values()
+            if getattr(v, "_worker_mgr", None) is not None and v._worker_mgr.is_running()
+        ]
+        if running:
+            from PyQt6.QtWidgets import QMessageBox
+            answer = QMessageBox.question(
+                self, "Operation in progress",
+                "An operation is still running. Cancel it and quit?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
+            for mgr in running:
+                mgr.cancel()
+            for mgr in running:
+                mgr.wait(10000)
+        self._config = ConfigManager.load()  # keep recent files added this session
         self._config.window_geometry = bytes(self.saveGeometry())
         ConfigManager.save(self._config)
         super().closeEvent(event)

@@ -22,7 +22,7 @@ from typing import Callable, Literal
 import pikepdf
 
 from . import OperationResult
-from utils.exceptions import SecurityError
+from utils.exceptions import SecurityError, PDFForgeError
 from utils.validators import validate_pdf_file, validate_output_path
 
 
@@ -87,6 +87,9 @@ def _encrypt(inputs: SecurityInput, progress_cb: Callable) -> OperationResult:
                 extract=inputs.allow_copy,
                 modify_annotation=inputs.allow_annotations,
                 modify_assembly=inputs.allow_modify,
+                # pikepdf defaults modify_other to True, which would leave
+                # general editing allowed even with "allow modify" unchecked.
+                modify_other=inputs.allow_modify,
                 modify_form=inputs.allow_forms,
                 print_lowres=inputs.allow_print,
                 print_highres=inputs.allow_print_highres,
@@ -103,6 +106,8 @@ def _encrypt(inputs: SecurityInput, progress_cb: Callable) -> OperationResult:
         raise SecurityError("Cannot open file — incorrect password.")
     except pikepdf.PdfError as e:
         raise SecurityError(f"Encryption failed: {e}")
+    except PDFForgeError:
+        raise
     except Exception as e:
         raise SecurityError(f"Unexpected error: {e}")
 
@@ -136,6 +141,8 @@ def _decrypt(inputs: SecurityInput, progress_cb: Callable) -> OperationResult:
         raise SecurityError("Incorrect password. Please check and try again.")
     except pikepdf.PdfError as e:
         raise SecurityError(f"Decryption failed: {e}")
+    except PDFForgeError:
+        raise
     except Exception as e:
         raise SecurityError(f"Unexpected error: {e}")
 

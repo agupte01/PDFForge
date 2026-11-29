@@ -138,7 +138,7 @@ def apply_edits(inputs: EditInput, progress_cb: Callable) -> OperationResult:
 
     size = inputs.output.stat().st_size
     progress_cb(100, "Done")
-    deleted = len(delete_set)
+    deleted = max(0, total_pages - len(final_pages))
     return OperationResult(
         success=True,
         output_path=inputs.output,

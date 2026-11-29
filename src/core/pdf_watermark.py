@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable, Literal, Optional
 
 from PIL import Image
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import Color
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -93,11 +93,20 @@ def add_watermark(inputs: WatermarkInput, progress_cb: Callable) -> OperationRes
         raise PDFReadError("PDF is password-protected. Decrypt it first.")
 
     total = len(reader.pages)
-    writer = PdfWriter()
+    # Clone so each page belongs to the writer before it is modified
+    # (pypdf 7 drops support for editing reader-owned pages).
+    writer = PdfWriter(clone_from=reader)
 
-    for i, page in enumerate(reader.pages):
-        w = float(page.mediabox.width)
-        h = float(page.mediabox.height)
+    if inputs.mode != "text" and (not inputs.image_path or not Path(inputs.image_path).exists()):
+        raise WatermarkError("Watermark image not found.")
+
+    for i, page in enumerate(writer.pages):
+        # Normalise rotation and use the visible (crop) box, whose origin may
+        # be offset from (0, 0) — otherwise the mark can land off-page.
+        page.transfer_rotation_to_content()
+        box = page.cropbox
+        x0, y0 = float(box.left), float(box.bottom)
+        w, h = float(box.width), float(box.height)
 
         if inputs.mode == "text":
             wm_buf = _create_text_watermark(
@@ -105,8 +114,6 @@ def add_watermark(inputs: WatermarkInput, progress_cb: Callable) -> OperationRes
                 inputs.color_hex, inputs.opacity, inputs.position, w, h
             )
         else:
-            if not inputs.image_path or not inputs.image_path.exists():
-                raise WatermarkError("Watermark image not found.")
             wm_buf = _create_image_watermark(
                 inputs.image_path, inputs.image_opacity,
                 inputs.image_scale, inputs.position, w, h
@@ -114,8 +121,7 @@ def add_watermark(inputs: WatermarkInput, progress_cb: Callable) -> OperationRes
 
         # Merge the watermark layer into the existing page content
         wm_reader = PdfReader(wm_buf)
-        page.merge_page(wm_reader.pages[0])
-        writer.add_page(page)
+        page.merge_transformed_page(wm_reader.pages[0], Transformation().translate(x0, y0))
         progress_cb(int((i + 1) / total * 90), f"Page {i + 1}/{total}")
 
     progress_cb(94, "Writing output...")

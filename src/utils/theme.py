@@ -96,7 +96,7 @@ def build_stylesheet(c: dict) -> str:
 QWidget {{
     background-color: {c['bg_primary']};
     color: {c['text_primary']};
-    font-family: "Helvetica Neue", "Arial", system-ui, sans-serif;
+    font-family: "Helvetica Neue", "Arial";
     font-size: 13px;
     selection-background-color: {c['accent']};
     selection-color: #ffffff;

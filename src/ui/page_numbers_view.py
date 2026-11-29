@@ -15,7 +15,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_page_numbers import PageNumberInput, add_page_numbers
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output
+from utils.file_handler import get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -225,8 +225,7 @@ class PageNumbersView(QWidget):
         self._file_lbl.setText(path.name)
         self._file_lbl.show()
         self._error_lbl.clear()
-        if not self._out_field.text():
-            self._out_field.setText(str(auto_name_output(path, "numbered")))
+        set_auto_output(self._out_field, str(auto_name_output(path, "numbered")))
         self._apply_btn.setEnabled(True)
         self._settings.update_for_file(path)
         ConfigManager.add_recent_file(path)

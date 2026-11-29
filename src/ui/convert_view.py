@@ -14,7 +14,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_convert import ConvertInput, convert_pdf
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_directory, get_save_pdf_path, auto_name_output
+from utils.file_handler import get_save_directory, get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -169,8 +169,7 @@ class ConvertView(QWidget):
         self._pdf_lbl.setText(path.name)
         self._pdf_lbl.show()
         self._p2i_error.clear()
-        if not self._pdf_out_dir.text():
-            self._pdf_out_dir.setText(str(path.parent))
+        set_auto_output(self._pdf_out_dir, str(path.parent))
         self._p2i_btn.setEnabled(True)
         self._settings.update_for_file(path)
 
@@ -181,8 +180,11 @@ class ConvertView(QWidget):
             self._img_drop.hide()
             self._img_list.show()
             self._i2p_btn.setEnabled(True)
-        if not self._img_out_field.text():
-            self._img_out_field.setText("images_to_pdf.pdf")
+        files = self._img_list.get_paths()
+        if files:
+            # Suggest an absolute path next to the first image; a bare filename
+            # would be resolved against the process CWD (often "/" for .app launches).
+            set_auto_output(self._img_out_field, Path(files[0]).parent / "images_to_pdf.pdf")
 
     def _browse_p2i_dir(self):
         path = get_save_directory(self)

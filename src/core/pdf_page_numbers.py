@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import HexColor
 from reportlab.pdfgen import canvas
 
@@ -83,27 +83,30 @@ def add_page_numbers(inputs: PageNumberInput, progress_cb: Callable) -> Operatio
         raise PDFReadError("PDF is password-protected. Decrypt it first.")
 
     total = len(reader.pages)
-    writer = PdfWriter()
+    # Clone so each page belongs to the writer before it is modified
+    # (pypdf 7 drops support for editing reader-owned pages).
+    writer = PdfWriter(clone_from=reader)
 
     xf, yf, align = POSITIONS.get(inputs.position, (0.5, 0.0, "center"))
 
-    for i, page in enumerate(reader.pages):
+    for i, page in enumerate(writer.pages):
         if inputs.skip_first and i == 0:
             # Pass the cover page through without any overlay
-            writer.add_page(page)
             progress_cb(int((i + 1) / total * 90), "Skipping page 1")
             continue
 
         page_num = inputs.start_number + i
-        w = float(page.mediabox.width)
-        h = float(page.mediabox.height)
+        # Bake any /Rotate into the content so "bottom" means the bottom the
+        # reader sees, then place the label inside the visible (crop) box,
+        # whose origin is not necessarily (0, 0).
+        page.transfer_rotation_to_content()
+        x0, y0, w, h = _visible_box(page)
 
         label = _format_label(inputs.fmt, page_num, total, inputs.start_number)
         overlay = _make_overlay(label, w, h, xf, yf, align, inputs)
 
         overlay_reader = PdfReader(overlay)
-        page.merge_page(overlay_reader.pages[0])
-        writer.add_page(page)
+        page.merge_transformed_page(overlay_reader.pages[0], Transformation().translate(x0, y0))
         progress_cb(int((i + 1) / total * 90), f"Page {i + 1}/{total}")
 
     progress_cb(94, "Writing output…")
@@ -121,6 +124,12 @@ def add_page_numbers(inputs: PageNumberInput, progress_cb: Callable) -> Operatio
         file_size_after=inputs.output.stat().st_size,
         message=f"Added page numbers to {total} pages.",
     )
+
+
+def _visible_box(page) -> tuple:
+    """Return (x0, y0, width, height) of the page's visible area (its crop box)."""
+    box = page.cropbox
+    return float(box.left), float(box.bottom), float(box.width), float(box.height)
 
 
 def _format_label(fmt: str, page_num: int, total: int, start: int) -> str:

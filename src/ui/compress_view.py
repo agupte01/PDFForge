@@ -12,7 +12,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_compress import CompressInput, compress_pdf, LEVEL_NAMES
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output, get_file_size_str
+from utils.file_handler import get_save_pdf_path, auto_name_output, get_file_size_str, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -160,8 +160,7 @@ class CompressView(QWidget):
         self._before_lbl.setText(get_file_size_str(path))
         self._update_estimated_size()
 
-        if not self._out_field.text():
-            self._out_field.setText(str(auto_name_output(path, "compressed")))
+        set_auto_output(self._out_field, str(auto_name_output(path, "compressed")))
 
         self._compress_btn.setEnabled(True)
         self._settings.update_for_file(path)

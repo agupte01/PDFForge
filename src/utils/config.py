@@ -71,11 +71,16 @@ class ConfigManager:
         config.theme          = s.value("theme", "dark")
         config.last_input_dir = s.value("last_input_dir", "")
         config.last_output_dir = s.value("last_output_dir", "")
-        config.recent_files   = s.value("recent_files", []) or []
-        config.compress_level = int(s.value("compress_level", 3))
-        config.convert_dpi    = int(s.value("convert_dpi", 150))
+        recent = s.value("recent_files", []) or []
+        # QSettings returns a bare string for one-element lists on some
+        # backends (INI on Linux/Windows); normalise so callers get a list.
+        if isinstance(recent, str):
+            recent = [recent]
+        config.recent_files   = [str(r) for r in recent]
+        config.compress_level = _as(int, s.value("compress_level", 3), 3)
+        config.convert_dpi    = _as(int, s.value("convert_dpi", 150), 150)
         config.convert_format = s.value("convert_format", "PNG")
-        config.watermark_opacity = float(s.value("watermark_opacity", 0.3))
+        config.watermark_opacity = _as(float, s.value("watermark_opacity", 0.3), 0.3)
         config.window_geometry = s.value("window_geometry", b"") or b""
         config.window_state    = s.value("window_state", b"") or b""
         return config
@@ -115,3 +120,11 @@ class ConfigManager:
         config.recent_files.insert(0, path_str)
         config.recent_files = config.recent_files[:10]
         cls.save(config)
+
+
+def _as(kind, value, default):
+    """Coerce a QSettings value, falling back to `default` if it is corrupt."""
+    try:
+        return kind(value)
+    except (TypeError, ValueError):
+        return default

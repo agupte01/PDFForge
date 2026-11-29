@@ -17,7 +17,7 @@ from core.pdf_analyzer import (
     analyze_pdf, clean_metadata
 )
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output, get_file_size_str
+from utils.file_handler import get_save_pdf_path, auto_name_output, get_file_size_str, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -226,8 +226,7 @@ class AnalyzerView(QWidget):
         self._file_lbl.setText(path.name)
         self._file_lbl.show()
         self._error_lbl.clear()
-        if not self._clean_out_field.text():
-            self._clean_out_field.setText(str(auto_name_output(path, "cleaned")))
+        set_auto_output(self._clean_out_field, str(auto_name_output(path, "cleaned")))
         self._analyze_btn.setEnabled(True)
         ConfigManager.add_recent_file(path)
         self._on_analyze()

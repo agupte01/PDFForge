@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QProgressBar, QHBoxLayout
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import pyqtSignal, Qt, QEvent, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QPainter, QColor
 
 from .styled_button import GhostButton
@@ -44,7 +44,7 @@ class ProgressOverlay(QWidget):
         self._status.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self._cancel_btn = GhostButton("Cancel")
-        self._cancel_btn.clicked.connect(self.cancel_requested)
+        self._cancel_btn.clicked.connect(self._on_cancel_clicked)
         self._cancel_btn.hide()
 
         card_layout.addWidget(self._title)
@@ -55,6 +55,16 @@ class ProgressOverlay(QWidget):
         card_layout.addWidget(self._cancel_btn, 0, Qt.AlignmentFlag.AlignCenter)
 
         outer.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)
+
+        # Follow the parent's size directly. Relying on the main window's
+        # resizeEvent misses splitter drags and settings-panel toggles.
+        if parent is not None:
+            parent.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:
+            self.setGeometry(obj.rect())
+        return super().eventFilter(obj, event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -67,8 +77,16 @@ class ProgressOverlay(QWidget):
         self._bar.setValue(0)
         self._status.setText("")
         self._cancel_btn.setVisible(cancellable)
+        self._cancel_btn.setEnabled(True)
+        if self.parentWidget() is not None:
+            self.setGeometry(self.parentWidget().rect())
         self.raise_()
         self.show()
+
+    def _on_cancel_clicked(self):
+        self._cancel_btn.setEnabled(False)
+        self._status.setText("Cancelling…")
+        self.cancel_requested.emit()
 
     def update_progress(self, pct: int, message: str):
         self._bar.setValue(pct)

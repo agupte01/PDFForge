@@ -13,7 +13,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_edit import EditInput, ReorderOp, RotateOp, DeleteOp, apply_edits
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output
+from utils.file_handler import get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -27,8 +27,11 @@ class EditView(QWidget):
         self._worker_mgr = WorkerManager(overlay)
         self._current_file: Optional[Path] = None
         self._page_count: int = 0
-        self._operations: list = []
+        # Undo/redo hold ThumbnailGrid snapshots: (page_order, rotations).
+        # The grid is the single source of truth for the edit; operations are
+        # derived from it only when saving.
         self._undo_stack: list = []
+        self._redo_stack: list = []
         self._setup_ui()
 
     def _setup_ui(self):
@@ -150,27 +153,38 @@ class EditView(QWidget):
         self._load_file(path)
 
     def _load_file(self, path: Path):
-        self._current_file = path
-        ConfigManager.add_recent_file(path)
-        self._operations.clear()
-        self._undo_stack.clear()
         self._error_lbl.clear()
-
         try:
             from pypdf import PdfReader
             reader = PdfReader(str(path))
-            self._page_count = len(reader.pages)
-        except Exception:
-            self._page_count = 0
+            if reader.is_encrypted and not reader.decrypt(""):
+                self._error_lbl.setText(
+                    f"'{path.name}' is password-protected. Decrypt it in the Security tool first."
+                )
+                return
+            page_count = len(reader.pages)
+        except Exception as e:
+            self._error_lbl.setText(f"Cannot read '{path.name}': {e}")
+            return
+        if page_count == 0:
+            self._error_lbl.setText(f"'{path.name}' has no pages.")
+            return
+
+        self._current_file = path
+        self._page_count = page_count
+        ConfigManager.add_recent_file(path)
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        self._update_history_buttons()
 
         self._file_indicator.setText(f"{path.name}  ·  {self._page_count} pages")
         self._drop_zone.hide()
         self._toolbar.show()
         self._thumb_grid.show()
         self._thumb_grid.load_pdf(path, self._page_count)
+        self._on_selection_changed([])
 
-        if not self._out_field.text():
-            self._out_field.setText(str(auto_name_output(path, "edited")))
+        set_auto_output(self._out_field, auto_name_output(path, "edited"))
 
         self._save_btn.setEnabled(True)
         self._settings.update_for_file(path, {"Pages": str(self._page_count)})
@@ -192,30 +206,45 @@ class EditView(QWidget):
         self._rot_right_btn.setEnabled(has_sel)
         self._delete_btn.setEnabled(has_sel)
 
+    def _push_history(self):
+        self._undo_stack.append(self._thumb_grid.get_state())
+        self._redo_stack.clear()
+        self._update_history_buttons()
+
+    def _update_history_buttons(self):
+        self._undo_btn.setEnabled(bool(self._undo_stack))
+        self._redo_btn.setEnabled(bool(self._redo_stack))
+
     def _rotate(self, angle: int):
-        selected = self._thumb_grid.get_selected()
-        if not selected:
+        if not self._thumb_grid.get_selected():
             return
-        self._undo_stack.append(list(self._operations))
-        self._operations.append(RotateOp(pages=selected, angle=angle % 360))
+        self._push_history()
+        self._thumb_grid.rotate_selected(angle % 360)
 
     def _delete_selected(self):
         selected = self._thumb_grid.get_selected()
         if not selected:
             return
-        self._undo_stack.append(list(self._operations))
-        self._operations.append(DeleteOp(pages=selected))
+        if len(selected) >= len(self._thumb_grid.get_page_order()):
+            self._error_lbl.setText("Cannot delete every page — at least one must remain.")
+            return
+        self._error_lbl.clear()
+        self._push_history()
         self._thumb_grid.apply_deletion_to_selected()
 
     def _undo(self):
-        if self._undo_stack:
-            self._operations = self._undo_stack.pop()
-            # Reload thumbnails to reflect state
-            if self._current_file:
-                self._thumb_grid.load_pdf(self._current_file, self._page_count)
+        if not self._undo_stack:
+            return
+        self._redo_stack.append(self._thumb_grid.get_state())
+        self._thumb_grid.set_state(self._undo_stack.pop())
+        self._update_history_buttons()
 
     def _redo(self):
-        pass  # Simple undo for MVP
+        if not self._redo_stack:
+            return
+        self._undo_stack.append(self._thumb_grid.get_state())
+        self._thumb_grid.set_state(self._redo_stack.pop())
+        self._update_history_buttons()
 
     def _select_all(self):
         self._thumb_grid.select_all()
@@ -238,10 +267,10 @@ class EditView(QWidget):
             self._error_lbl.setText("Please specify an output path.")
             return
 
-        page_order = self._thumb_grid.get_page_order()
-        all_ops = list(self._operations)
-        if page_order != list(range(self._page_count)):
-            all_ops.insert(0, ReorderOp(new_order=page_order))
+        page_order, rotations = self._thumb_grid.get_state()
+        # Deleted pages are simply absent from page_order.
+        all_ops = [ReorderOp(new_order=page_order)]
+        all_ops += [RotateOp(pages=[idx], angle=a) for idx, a in rotations.items() if a and idx in page_order]
 
         inputs = EditInput(
             file=self._current_file,

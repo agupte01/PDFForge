@@ -13,7 +13,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_split import SplitInput, split_pdf
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_directory
+from utils.file_handler import get_save_directory, set_auto_output
 from utils.validators import validate_pdf_file, validate_page_range
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -152,8 +152,7 @@ class SplitView(QWidget):
         self._file_lbl.setText(f"{path.name}  ·  {self._page_count} pages")
         self._file_lbl.show()
 
-        if not self._out_field.text():
-            self._out_field.setText(str(path.parent))
+        set_auto_output(self._out_field, str(path.parent))
 
         self._n_hint.setText(
             f"This will create {max(1, (self._page_count + self._n_spin.value() - 1) // self._n_spin.value())} files."

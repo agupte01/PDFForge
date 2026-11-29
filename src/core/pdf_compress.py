@@ -26,7 +26,7 @@ import pikepdf
 from PIL import Image
 
 from . import OperationResult
-from utils.exceptions import CompressError
+from utils.exceptions import CompressError, PDFForgeError
 from utils.validators import validate_pdf_file, validate_output_path
 
 # Mapping from integer compression level to JPEG quality percentage
@@ -79,6 +79,8 @@ def compress_pdf(inputs: CompressInput, progress_cb: Callable) -> OperationResul
             )
     except pikepdf.PasswordError:
         raise CompressError("PDF is password-protected. Decrypt it first.")
+    except PDFForgeError:
+        raise  # includes OperationCancelled — never re-wrap it
     except Exception as e:
         raise CompressError(f"Compression failed: {e}")
 
@@ -97,33 +99,69 @@ def compress_pdf(inputs: CompressInput, progress_cb: Callable) -> OperationResul
 
 
 def _recompress_images(pdf: pikepdf.Pdf, quality: int, progress_cb: Callable) -> None:
-    """Iterate over every image in every page and re-encode as JPEG at `quality`.
+    """Re-encode every eligible image XObject as JPEG at `quality`.
 
-    Images that can't be decoded (e.g. soft masks, indexed colour spaces)
-    are silently skipped — the rest of the document is still processed.
-    Progress is reported per page across the 20–80% range, leaving room
-    below and above for the open/write steps.
+    `page.images` yields raw pikepdf stream objects, which must be wrapped in
+    pikepdf.PdfImage to be decoded. The re-encoded stream only replaces the
+    original when it is actually smaller.
+
+    Skipped (left untouched): stencil masks, 1-bit images, images with a
+    /Decode array, images already JPEG-encoded at the same or lower size, and
+    anything PIL cannot decode. Each image object is processed once even if
+    it is shared across many pages. Progress spans the 20–80% range.
     """
-    total_pages = len(pdf.pages)
+    seen: set = set()
+    total_pages = len(pdf.pages) or 1
     for page_num, page in enumerate(pdf.pages):
         try:
             images = page.images
-            for name in list(images.keys()):
-                raw = images[name]
-                try:
-                    pil_img = raw.as_pil_image()
-                    buf = io.BytesIO()
-                    # Convert to RGB before JPEG encoding — JPEG doesn't support alpha.
-                    pil_img.convert("RGB").save(buf, "JPEG", quality=quality, optimize=True)
-                    buf.seek(0)
-                    raw.write(buf.read(), filter=pikepdf.Name("/DCTDecode"))
-                except Exception:
-                    # This image can't be recompressed; leave it as-is and move on.
-                    pass
+            names = list(images.keys())
         except Exception:
-            pass  # Page has no processable images
+            names = []
+        for name in names:
+            try:
+                raw = images[name]
+                key = raw.objgen
+                if key != (0, 0):
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                _recompress_one(raw, quality)
+            except Exception:
+                # This image can't be recompressed; leave it as-is and move on.
+                pass
         pct = 20 + int((page_num + 1) / total_pages * 60)
         progress_cb(pct, f"Page {page_num + 1}/{total_pages}")
+
+
+def _recompress_one(raw: pikepdf.Object, quality: int) -> None:
+    """Replace a single image stream with a smaller JPEG encoding if possible."""
+    if raw.get("/ImageMask", False) or int(raw.get("/BitsPerComponent", 8)) < 8:
+        return
+    if "/Decode" in raw:
+        return
+    pil_img = pikepdf.PdfImage(raw).as_pil_image()
+    if pil_img.mode in ("L", "LA"):
+        out_mode, colorspace = "L", pikepdf.Name.DeviceGray
+    else:
+        out_mode, colorspace = "RGB", pikepdf.Name.DeviceRGB
+    if pil_img.mode == "CMYK":
+        # PDF CMYK JPEGs are commonly stored inverted; converting to RGB avoids
+        # viewer-dependent colour inversions.
+        pil_img = pil_img.convert("RGB")
+    buf = io.BytesIO()
+    pil_img.convert(out_mode).save(buf, "JPEG", quality=quality, optimize=True)
+    data = buf.getvalue()
+
+    original_len = int(raw.get("/Length", 0)) or len(raw.read_raw_bytes())
+    if len(data) >= original_len:
+        return  # recompression would not help — keep the original
+
+    raw.write(data, filter=pikepdf.Name.DCTDecode)
+    raw.ColorSpace = colorspace
+    raw.BitsPerComponent = 8
+    if "/DecodeParms" in raw:
+        del raw["/DecodeParms"]
 
 
 def _fmt(size: int) -> str:

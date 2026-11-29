@@ -38,7 +38,11 @@ from utils.validators import validate_pdf_file
 PATTERN_REGISTRY: dict[str, str] = {
     "Emails":         r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}",
     "Phone Numbers":  r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}",
-    "Dates":          r"\b(?:\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}|\w+\.?\s+\d{1,2},?\s+\d{4})\b",
+    # Numeric dates (5/12/2024, 2024-05-12) or month-name dates (May 12, 2024 /
+    # 12 May 2024). Month names are spelled out so "Total 5, 2024" is not a date.
+    "Dates":          r"\b(?:\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\d{4}-\d{2}-\d{2}"
+                      r"|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}"
+                      r"|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?,?\s+\d{4})\b",
     "URLs":           r"https?://[^\s<>\"'{}|\\^`\[\]]+",
     "Dollar Amounts": r"\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{2})?",
     "ZIP Codes":      r"\b\d{5}(?:-\d{4})?\b",

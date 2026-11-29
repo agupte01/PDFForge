@@ -13,6 +13,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_text_extract import TextExtractionInput, extract_text, extract_text_preview
 from utils.worker import WorkerManager
+from utils.file_handler import set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -165,8 +166,7 @@ class TextExtractView(QWidget):
         self._error_lbl.clear()
         self._scan_warn.hide()
         out = path.with_suffix(".txt")
-        if not self._out_field.text():
-            self._out_field.setText(str(out))
+        set_auto_output(self._out_field, str(out))
         self._preview_btn.setEnabled(True)
         self._extract_btn.setEnabled(True)
         self._settings.update_for_file(path)

@@ -29,7 +29,7 @@ from typing import Callable, Optional
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
-from .exceptions import PDFForgeError
+from .exceptions import PDFForgeError, OperationCancelled
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ class PDFWorker(QObject):
         in their inner loops so the cancellation propagates immediately.
         """
         if QThread.currentThread().isInterruptionRequested():
-            raise PDFForgeError("Operation cancelled by user.")
+            raise OperationCancelled("Operation cancelled by user.")
         self.progress.emit(pct, msg)
 
 
@@ -101,14 +101,23 @@ class WorkerManager:
         self._thread: Optional[QThread] = None
         self._worker: Optional[PDFWorker] = None
         self._overlay = overlay
+        self._running = False
+        self._cancel_connected = False
+        # (thread, worker) pairs whose result has arrived but whose thread may
+        # still be winding down; kept alive until each thread reports finished.
+        self._live: list = []
 
     def set_overlay(self, overlay):
         """Assign or replace the ProgressOverlay after construction."""
         self._overlay = overlay
 
     def is_running(self) -> bool:
-        """Return True if a worker thread is currently active."""
-        return self._thread is not None and self._thread.isRunning()
+        """Return True while an operation is in progress.
+
+        Uses an explicit flag rather than QThread.isRunning() because the
+        thread keeps running briefly after the result signal is delivered.
+        """
+        return self._running
 
     def start(
         self,
@@ -126,64 +135,81 @@ class WorkerManager:
         if needed. Returns None without starting anything if a worker is already
         running.
 
-        Signal connection order:
-          1. Internal cleanup connections (quit thread, delete objects).
-          2. Caller-provided callbacks.
-          3. Overlay connections (progress forwarding, show/hide).
-
-        The cleanup connections use Qt's default auto-connection, which is
-        QueuedConnection across threads — exactly what we need here.
+        Lifetime: the manager keeps Python references to both the QThread and
+        the worker until the thread's own `finished` signal fires. Dropping the
+        QThread reference earlier (e.g. when the worker's result arrives) lets
+        Python destroy a QThread that is still running, which makes Qt abort
+        the whole process ("QThread: Destroyed while thread is still running").
         """
         if self.is_running():
             return None
 
-        self._worker = PDFWorker(func, inputs)
-        self._thread = QThread()
-        self._worker.moveToThread(self._thread)
+        self._running = True
+        worker = PDFWorker(func, inputs)
+        thread = QThread()
+        worker.moveToThread(thread)
+        self._worker, self._thread = worker, thread
+        self._live.append((thread, worker))
 
-        # Wire up the standard lifecycle: thread start triggers run(),
-        # completion/error quit the thread, and the thread's finish cleans up objects.
-        self._thread.started.connect(self._worker.run)
-        self._worker.finished.connect(self._on_done)
-        self._worker.error.connect(self._on_error)
-        self._worker.finished.connect(self._thread.quit)
-        self._worker.error.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._on_done)
+        worker.error.connect(self._on_done)
+        worker.finished.connect(thread.quit)
+        worker.error.connect(thread.quit)
+        thread.finished.connect(lambda t=thread, w=worker: self._release(t, w))
 
         if on_progress:
-            self._worker.progress.connect(on_progress)
+            worker.progress.connect(on_progress)
         if on_finished:
-            self._worker.finished.connect(on_finished)
+            worker.finished.connect(on_finished)
         if on_error:
-            self._worker.error.connect(on_error)
+            worker.error.connect(on_error)
 
         if self._overlay:
-            self._worker.progress.connect(
-                lambda pct, msg: self._overlay.update_progress(pct, msg)
-            )
+            worker.progress.connect(self._overlay.update_progress)
             self._overlay.show_operation(title, cancellable)
-            if cancellable:
+            if cancellable and not self._cancel_connected:
                 self._overlay.cancel_requested.connect(self.cancel)
+                self._cancel_connected = True
 
-        self._thread.start()
-        return self._worker
+        thread.start()
+        return worker
 
     def cancel(self):
         """Request thread interruption, which core functions detect via _emit_progress."""
-        if self._thread and self._thread.isRunning():
+        if self._running and self._thread is not None and self._thread.isRunning():
             self._thread.requestInterruption()
 
-    def _on_done(self, result):
-        """Hide the overlay and clear references when a worker finishes successfully."""
-        if self._overlay:
-            self._overlay.hide_operation()
-        self._thread = None
-        self._worker = None
+    def wait(self, msecs: int = 5000) -> bool:
+        """Block until the current thread exits (used on application shutdown)."""
+        if self._thread is not None:
+            return self._thread.wait(msecs)
+        return True
 
-    def _on_error(self, msg: str):
-        """Hide the overlay and clear references when a worker reports an error."""
+    def _on_done(self, _result=None):
+        """Result delivered: hide the overlay and release the caller.
+
+        Thread/worker references are intentionally kept until
+        _release so the QThread is never destroyed while running.
+        """
         if self._overlay:
             self._overlay.hide_operation()
-        self._thread = None
-        self._worker = None
+        if self._cancel_connected and self._overlay:
+            try:
+                self._overlay.cancel_requested.disconnect(self.cancel)
+            except TypeError:
+                pass
+            self._cancel_connected = False
+        self._running = False
+
+    def _release(self, thread: QThread, worker: PDFWorker):
+        """A thread's event loop has exited; now it is safe to drop references."""
+        self._live = [(t, w) for (t, w) in self._live if t is not thread]
+        if self._thread is thread:
+            self._thread = None
+            self._worker = None
+        # The worker is Python-owned and is freed when its last reference
+        # goes; calling deleteLater on it would be a no-op because its thread
+        # no longer runs an event loop.
+        del worker
+        thread.deleteLater()

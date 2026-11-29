@@ -136,3 +136,12 @@ class BatchError(PDFProcessingError):
     rather than raising BatchError — this exception is reserved for cases where
     the batch cannot proceed at all (e.g. empty task list).
     """
+
+
+class OperationCancelled(PDFForgeError):
+    """Raised from the progress callback when the user cancels an operation.
+
+    Core functions must let this propagate untouched (never wrap it in a
+    tool-specific error) so the worker can report a cancellation rather than
+    a failure, and so batch runs stop instead of moving on to the next task.
+    """

@@ -21,10 +21,10 @@ JSON settings without extra serialisation boilerplate.
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Any
+from typing import Any, Callable, Optional
 
 from . import OperationResult
-from utils.exceptions import BatchError
+from utils.exceptions import BatchError, OperationCancelled
 
 OP_COMPRESS     = "compress"
 OP_WATERMARK    = "watermark"
@@ -82,6 +82,7 @@ def run_batch(inputs: BatchInput, progress_cb: Callable) -> OperationResult:
     completed = 0
     failed = 0
     task_results: list[OperationResult] = []
+    used_outputs: set = set()   # guards against two inputs with the same stem overwriting each other
 
     for i, task in enumerate(inputs.tasks):
         if task.status == "cancelled":
@@ -101,10 +102,14 @@ def run_batch(inputs: BatchInput, progress_cb: Callable) -> OperationResult:
         progress_cb(start_pct, f"Starting {task.file.name}…")
 
         try:
-            result = _dispatch(task, sub_progress)
+            result = _dispatch(task, sub_progress, used_outputs)
             task.status = "done"
             completed += 1
             task_results.append(result)
+        except OperationCancelled:
+            # Stop the whole batch rather than recording a failure and moving on.
+            task.status = "cancelled"
+            raise
         except Exception as e:
             task.status = "error"
             task.error_msg = str(e)
@@ -130,7 +135,19 @@ def run_batch(inputs: BatchInput, progress_cb: Callable) -> OperationResult:
     )
 
 
-def _dispatch(task: BatchTask, progress_cb: Callable) -> OperationResult:
+def _out_path(task: BatchTask, name: str, used: set) -> Path:
+    """Build an output path in the task's output dir, de-duplicated within this batch."""
+    candidate = task.output_dir / name
+    stem, suffix = candidate.stem, candidate.suffix
+    n = 2
+    while candidate in used:
+        candidate = task.output_dir / f"{stem}_{n}{suffix}"
+        n += 1
+    used.add(candidate)
+    return candidate
+
+
+def _dispatch(task: BatchTask, progress_cb: Callable, used: Optional[set] = None) -> OperationResult:
     """Route a single task to the appropriate core function.
 
     Imports are deferred to inside the function to avoid circular dependencies
@@ -141,18 +158,20 @@ def _dispatch(task: BatchTask, progress_cb: Callable) -> OperationResult:
         BatchError: for unknown operation keys.
     """
     op = task.operation
+    if used is None:
+        used = set()
 
     if op == OP_COMPRESS:
         from core.pdf_compress import compress_pdf, CompressInput
         settings = task.settings
-        out = task.output_dir / f"{task.file.stem}_compressed.pdf"
+        out = _out_path(task, f"{task.file.stem}_compressed.pdf", used)
         inp = CompressInput(file=task.file, output=out, level=settings.get("level", 3))
         return compress_pdf(inp, progress_cb)
 
     elif op == OP_WATERMARK:
         from core.pdf_watermark import add_watermark, WatermarkInput
         s = task.settings
-        out = task.output_dir / f"{task.file.stem}_watermarked.pdf"
+        out = _out_path(task, f"{task.file.stem}_watermarked.pdf", used)
         inp = WatermarkInput(
             file=task.file, output=out,
             mode=s.get("mode", "text"),
@@ -166,7 +185,7 @@ def _dispatch(task: BatchTask, progress_cb: Callable) -> OperationResult:
     elif op == OP_PAGE_NUMBERS:
         from core.pdf_page_numbers import add_page_numbers, PageNumberInput
         s = task.settings
-        out = task.output_dir / f"{task.file.stem}_numbered.pdf"
+        out = _out_path(task, f"{task.file.stem}_numbered.pdf", used)
         inp = PageNumberInput(
             file=task.file, output=out,
             fmt=s.get("fmt", "n"),
@@ -177,14 +196,14 @@ def _dispatch(task: BatchTask, progress_cb: Callable) -> OperationResult:
 
     elif op == OP_EXTRACT_TEXT:
         from core.pdf_text_extract import extract_text, TextExtractionInput
-        out = task.output_dir / f"{task.file.stem}.txt"
+        out = _out_path(task, f"{task.file.stem}.txt", used)
         inp = TextExtractionInput(file=task.file, output=out)
         return extract_text(inp, progress_cb)
 
     elif op == OP_ENCRYPT:
         from core.pdf_security import process_security, SecurityInput
         s = task.settings
-        out = task.output_dir / f"{task.file.stem}_encrypted.pdf"
+        out = _out_path(task, f"{task.file.stem}_encrypted.pdf", used)
         inp = SecurityInput(
             file=task.file, output=out,
             mode="encrypt",

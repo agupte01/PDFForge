@@ -24,7 +24,7 @@ import pikepdf
 from pypdf import PdfReader
 
 from . import OperationResult
-from utils.exceptions import AnalyzerError, PDFReadError
+from utils.exceptions import AnalyzerError, PDFReadError, PDFForgeError
 from utils.validators import validate_pdf_file, validate_output_path
 
 
@@ -104,8 +104,26 @@ def analyze_pdf(inputs: AnalyzerInput, progress_cb: Callable) -> OperationResult
 
     meta = PDFMetadata()
     meta.file_size = inputs.file.stat().st_size
-    meta.page_count = len(reader.pages)
     meta.is_encrypted = reader.is_encrypted
+
+    if reader.is_encrypted:
+        # Many "encrypted" PDFs only carry an owner password and open with an
+        # empty user password. Try that before giving up; without a password
+        # pypdf refuses to read pages or metadata at all.
+        try:
+            unlocked = bool(reader.decrypt(""))
+        except Exception:
+            unlocked = False
+        if not unlocked:
+            progress_cb(100, "Done")
+            return OperationResult(
+                success=True,
+                file_size_before=meta.file_size,
+                message=f"'{inputs.file.name}' is password-protected — decrypt it to see details.",
+                extra={"metadata": meta, "locked": True},
+            )
+
+    meta.page_count = len(reader.pages)
 
     # Strip the leading "%PDF-" prefix from the version header
     try:
@@ -128,17 +146,16 @@ def analyze_pdf(inputs: AnalyzerInput, progress_cb: Callable) -> OperationResult
         meta.mod_date      = _safe(m.get("/ModDate"))
 
     progress_cb(55, "Detecting text content…")
-    if not meta.is_encrypted:
-        # Sample the first three pages rather than the whole document to keep
-        # analysis fast for large files. 20 characters is an intentionally low
-        # threshold — even a single sentence confirms the PDF has a text layer.
-        total_chars = 0
-        sample = reader.pages[:min(3, meta.page_count)]
-        for page in sample:
-            text = page.extract_text() or ""
-            total_chars += len(text.strip())
-        meta.has_text = total_chars > 20
-        meta.is_scanned = not meta.has_text and meta.page_count > 0
+    # Sample the first three pages rather than the whole document to keep
+    # analysis fast for large files. 20 characters is an intentionally low
+    # threshold — even a single sentence confirms the PDF has a text layer.
+    total_chars = 0
+    sample = reader.pages[:min(3, meta.page_count)]
+    for page in sample:
+        text = page.extract_text() or ""
+        total_chars += len(text.strip())
+    meta.has_text = total_chars > 20
+    meta.is_scanned = not meta.has_text and meta.page_count > 0
 
     progress_cb(100, "Done")
     return OperationResult(
@@ -171,19 +188,25 @@ def clean_metadata(inputs: CleanMetadataInput, progress_cb: Callable) -> Operati
 
             # The open_metadata() context manager handles XMP re-serialisation
             # automatically when the 'with' block exits.
-            di = pdf.open_metadata()
+            # XMP keys are qualified names without a leading slash. pikepdf
+            # would otherwise stamp itself as Producer and add a MetadataDate,
+            # undoing the clean — so both behaviours are disabled.
+            di = pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False)
             with di:
-                _clean_field(di, inputs.clear_title,    "/dc:title",       "Title")
-                _clean_field(di, inputs.clear_author,   "/dc:creator",     "Author")
-                _clean_field(di, inputs.clear_subject,  "/dc:description", "Subject")
-                _clean_field(di, inputs.clear_keywords, "/pdf:Keywords",   "Keywords")
+                _clean_field(di, inputs.clear_title,    "dc:title",       "Title")
+                _clean_field(di, inputs.clear_author,   "dc:creator",     "Author")
+                _clean_field(di, inputs.clear_subject,  "dc:description", "Subject")
+                _clean_field(di, inputs.clear_keywords, "pdf:Keywords",   "Keywords")
+                if inputs.clear_keywords:
+                    _remove_key(di, "dc:subject")  # XMP keyword bag
                 if inputs.clear_creator:
-                    _remove_key(di, "/xmp:CreatorTool")
+                    _remove_key(di, "xmp:CreatorTool")
                 if inputs.clear_producer:
-                    _remove_key(di, "/pdf:Producer")
+                    _remove_key(di, "pdf:Producer")
                 if inputs.clear_dates:
-                    _remove_key(di, "/xmp:CreateDate")
-                    _remove_key(di, "/xmp:ModifyDate")
+                    _remove_key(di, "xmp:CreateDate")
+                    _remove_key(di, "xmp:ModifyDate")
+                    _remove_key(di, "xmp:MetadataDate")
 
             # Also clean the legacy docinfo dict — XMP and docinfo are separate
             # and both may contain the same field.
@@ -193,11 +216,17 @@ def clean_metadata(inputs: CleanMetadataInput, progress_cb: Callable) -> Operati
             if "/Keywords" in pdf.docinfo and inputs.clear_keywords: del pdf.docinfo["/Keywords"]
             if "/Creator"  in pdf.docinfo and inputs.clear_creator:  del pdf.docinfo["/Creator"]
             if "/Producer" in pdf.docinfo and inputs.clear_producer: del pdf.docinfo["/Producer"]
+            if inputs.clear_dates:
+                for k in ("/CreationDate", "/ModDate"):
+                    if k in pdf.docinfo:
+                        del pdf.docinfo[k]
 
             progress_cb(80, "Saving…")
             pdf.save(str(inputs.output))
     except pikepdf.PasswordError:
         raise AnalyzerError("PDF is password-protected.")
+    except PDFForgeError:
+        raise
     except Exception as e:
         raise AnalyzerError(f"Failed to clean metadata: {e}")
 

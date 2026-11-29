@@ -38,12 +38,14 @@ STATUS_ICONS = {
     "running": "⚙",
     "done":    "✓",
     "error":   "✗",
+    "cancelled": "⊘",
 }
 STATUS_COLORS = {
     "pending": "#94a3b8",
     "running": "#f59e0b",
     "done":    "#10b981",
     "error":   "#ef4444",
+    "cancelled": "#94a3b8",
 }
 
 
@@ -93,6 +95,9 @@ class BatchView(QWidget):
 
         self._file_list = DraggableFileList()
         self._file_list.hide()
+        # Removing or reordering files must update the queue, otherwise
+        # removed files would still be processed.
+        self._file_list.order_changed.connect(self._on_file_list_changed)
         left_layout.addWidget(self._file_list, 1)
 
         list_btns = QHBoxLayout()
@@ -223,6 +228,7 @@ class BatchView(QWidget):
         out_row = QHBoxLayout()
         self._out_dir_field = QLineEdit()
         self._out_dir_field.setPlaceholderText("Same folder as each input file")
+        self._out_dir_field.editingFinished.connect(self._rebuild_queue)
         browse_btn = GhostButton("Browse")
         browse_btn.setFixedWidth(75)
         browse_btn.clicked.connect(self._browse_out_dir)
@@ -315,6 +321,12 @@ class BatchView(QWidget):
             self._file_list.show()
             self._add_more_btn.show()
             self._clear_list_btn.show()
+            self._rebuild_queue()
+
+    def _on_file_list_changed(self, paths: list):
+        if not paths:
+            self._clear_files()
+        else:
             self._rebuild_queue()
 
     def _add_more(self):
@@ -410,10 +422,18 @@ class BatchView(QWidget):
             return
         self._left_error.clear()
 
-        # Refresh settings in tasks before running
+        out_dir_text = self._out_dir_field.text().strip()
+        if out_dir_text and not Path(out_dir_text).is_dir():
+            self._left_error.setText(f"Output directory does not exist: {out_dir_text}")
+            return
+
+        # Refresh settings and output dir in tasks before running (the user may
+        # have changed them since the queue was built).
         for task in self._tasks:
             task.status = "pending"
+            task.error_msg = ""
             task.settings = self._get_settings_dict(task.operation)
+            task.output_dir = Path(out_dir_text) if out_dir_text else task.file.parent
 
         self._update_task_icons()
         self._run_btn.setEnabled(False)
@@ -461,6 +481,11 @@ class BatchView(QWidget):
             QMessageBox.information(self, "Done", result.message)
 
     def _on_error(self, msg: str):
-        self._left_error.setText(msg)
+        self._update_task_icons()
         self._run_btn.setEnabled(True)
+        if "cancelled" in msg.lower():
+            done = sum(1 for t in self._tasks if t.status == "done")
+            self._overall_lbl.setText(f"Cancelled — {done} task(s) finished before stopping")
+            return
+        self._left_error.setText(msg)
         QMessageBox.critical(self, "Error", msg)

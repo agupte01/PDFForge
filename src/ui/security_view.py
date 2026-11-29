@@ -14,7 +14,7 @@ from .widgets.progress_overlay import ProgressOverlay
 from .widgets.settings_panel import SettingsPanel
 from core.pdf_security import SecurityInput, process_security
 from utils.worker import WorkerManager
-from utils.file_handler import get_save_pdf_path, auto_name_output
+from utils.file_handler import get_save_pdf_path, auto_name_output, set_auto_output
 from utils.validators import validate_pdf_file
 from utils.exceptions import FileValidationError
 from utils.config import ConfigManager
@@ -224,7 +224,7 @@ class SecurityView(QWidget):
         self._action_btn.setText("Encrypt PDF" if index == 0 else "Decrypt PDF")
         if self._current_file:
             suffix = "encrypted" if index == 0 else "decrypted"
-            self._out_field.setText(str(auto_name_output(self._current_file, suffix)))
+            set_auto_output(self._out_field, auto_name_output(self._current_file, suffix))
 
     def _on_file_dropped(self, paths: list):
         if not paths:
@@ -242,8 +242,7 @@ class SecurityView(QWidget):
         self._file_lbl.show()
         self._error_lbl.clear()
         suffix = "encrypted" if self._tabs.currentIndex() == 0 else "decrypted"
-        if not self._out_field.text():
-            self._out_field.setText(str(auto_name_output(path, suffix)))
+        set_auto_output(self._out_field, str(auto_name_output(path, suffix)))
         self._action_btn.setEnabled(True)
         self._settings.update_for_file(path)
 
